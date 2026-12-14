@@ -91,7 +91,7 @@ img {
 /* Header */
 .site-header {
   height: 4.5rem;
-  max-width: 68rem;
+  max-width: 75rem;
   margin: 0 auto;
   padding: 0 1.75rem;
   display: flex;
@@ -230,7 +230,7 @@ nav {
 
 /* Main */
 main {
-  max-width: 68rem;
+  max-width: 75rem;
   margin: 0 auto;
   padding: 0 1.75rem 2.25rem;
 }
@@ -696,7 +696,7 @@ main {
   border-spacing: 0;
   table-layout: fixed;
   font-size: 0.8125rem;
-  min-width: 48rem;
+  min-width: 56rem;
 }
 
 .guess-table thead {
@@ -713,13 +713,14 @@ main {
   border-bottom: 1px solid var(--line);
 }
 
-.guess-table th:first-child { width: 22%; text-align: left; padding-left: 1.5rem; }
-.guess-table th:nth-child(2) { width: 8%; }
-.guess-table th:nth-child(3) { width: 9%; }
-.guess-table th:nth-child(4) { width: 21%; }
-.guess-table th:nth-child(5) { width: 16%; }
-.guess-table th:nth-child(6) { width: 11%; }
-.guess-table th:last-child { width: 13%; padding-right: 1.25rem; }
+.guess-table th:first-child { width: 17%; text-align: left; padding-left: 1.5rem; }
+.guess-table th:nth-child(2) { width: 6.5%; }
+.guess-table th:nth-child(3) { width: 7.5%; }
+.guess-table th:nth-child(4) { width: 17%; }
+.guess-table th:nth-child(5) { width: 13%; }
+.guess-table th:nth-child(6) { width: 20%; }
+.guess-table th:nth-child(7) { width: 9%; }
+.guess-table th:last-child { width: 10%; padding-right: 1.25rem; }
 
 .guess-table td {
   padding: 0.55rem 0.3rem;
@@ -1360,13 +1361,19 @@ dialog::backdrop {
 
   .guess-table td:nth-child(2) { grid-column: 1 / 4; grid-row: 2; }
   .guess-table td:nth-child(3) { grid-column: 4 / 7; grid-row: 2; }
-  .guess-table td:nth-child(6) { grid-column: 7 / 10; grid-row: 2; }
+  .guess-table td:nth-child(7) { grid-column: 7 / 10; grid-row: 2; }
   .guess-table td:last-child   { grid-column: 10 / 13; grid-row: 2; }
 
   .guess-table td:nth-child(4),
   .guess-table td:nth-child(5) {
     grid-column: span 6;
     grid-row: 3;
+    align-items: stretch;
+  }
+
+  .guess-table td:nth-child(6) {
+    grid-column: 1 / -1;
+    grid-row: 4;
     align-items: stretch;
   }
 
@@ -1503,12 +1510,16 @@ dialog::backdrop {
 
   .guess-table td:nth-child(2) { grid-column: 1 / 7; grid-row: 2; }
   .guess-table td:nth-child(3) { grid-column: 7 / 13; grid-row: 2; }
-  .guess-table td:nth-child(6) { grid-column: 1 / 7; grid-row: 3; }
+  .guess-table td:nth-child(7) { grid-column: 1 / 7; grid-row: 3; }
   .guess-table td:last-child   { grid-column: 7 / 13; grid-row: 3; }
   .guess-table td:nth-child(4),
   .guess-table td:nth-child(5) {
     grid-column: span 6;
     grid-row: 4;
+  }
+  .guess-table td:nth-child(6) {
+    grid-column: 1 / -1;
+    grid-row: 5;
   }
 
   .feedback {

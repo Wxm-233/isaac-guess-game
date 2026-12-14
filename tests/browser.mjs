@@ -37,7 +37,7 @@ try{
   await clues.page.locator('#share-result').click();
   const shared=await clues.page.evaluate(()=>window.sharedResult);
   assert.equal(shared.split('\n').length,6);
-  assert.ok(shared.split('\n').slice(1).every(line=>Array.from(line).length===6&&/^[🟩🟨⬜]+$/u.test(line)));
+  assert.ok(shared.split('\n').slice(1).every(line=>Array.from(line).length===7&&/^[🟩🟨⬜]+$/u.test(line)));
   await clues.context.close();
  }
  // Check actual content bounds, including long pool names and the suggestion menu.
@@ -58,7 +58,7 @@ try{
   assert.ok(metrics.menuLeft>=0&&metrics.menuRight<=width,`${width}px suggestions overflow`);
   if(width<=760){
    assert.equal(metrics.card,'grid');
-   assert.deepEqual(metrics.labels,['品质','类型','道具池','标签','充能','解锁方式']);
+   assert.deepEqual(metrics.labels,['品质','类型','道具池','标签','改变属性','充能','解锁方式']);
    assert.ok(metrics.nameY<metrics.qualityY&&metrics.qualityY<metrics.poolsY);
   }
   await field.press('Escape');await field.blur();

@@ -40,6 +40,7 @@ test('717 unique non-hidden collectibles, every item has complete local resource
   assert.ok(Number.isInteger(x.quality)&&x.quality>=0&&x.quality<=4);
   assert.ok(existsSync(new URL(`../public${x.image}`,import.meta.url)),`missing image ${x.id}`);
   assert.ok(['active','passive','familiar'].includes(x.type));
+  assert.ok(Array.isArray(x.stats),`missing stats array ${x.id}`);
   assert.equal(x.charge!==null,x.type==='active');
   assert.ok(['none','character','other'].includes(x.unlock.kind));
   if(x.unlock.kind==='character'){
@@ -64,6 +65,24 @@ test('offensive comes from the game tag; unlocks distinguish characters, variant
  assert.equal(byId.get(404).unlock.character,'isaac');
  assert.equal(byId.get(643).unlock.character,'bethany');
  assert.equal(byId.get(258).unlock.character,'lazarus');
+});
+test('character stats cover all 11 attributes including active, conditional and random items',()=>{
+ const allowed=new Set(['攻击力','射速','移速','射程','弹速','幸运','心之容器','体型','恶魔/天使房开启率','天使房转换率','星象房生成率']);
+ for(const x of items){
+  for(const s of x.stats)assert.ok(allowed.has(s),`unexpected stat ${s} on ${x.id}`);
+ }
+ assert.deepEqual(byId.get(4).stats,['攻击力']);
+ assert.deepEqual(byId.get(105).stats,[]);
+ assert.deepEqual(byId.get(12).stats,['攻击力','移速','射程','心之容器','体型']);
+ assert.deepEqual(byId.get(34).stats,['攻击力','恶魔/天使房开启率']);
+ assert.deepEqual(byId.get(158).stats,['星象房生成率']);
+ assert.deepEqual(byId.get(584).stats,['天使房转换率']);
+ assert.deepEqual(byId.get(240).stats,['攻击力','射速','移速','射程','弹速','幸运','心之容器']);
+ assert.deepEqual(byId.get(669).stats,['攻击力','射速','移速','射程','弹速','幸运','心之容器','恶魔/天使房开启率','星象房生成率']);
+ assert.equal(compare(byId.get(105),byId.get(114)).stats.level,'correct');
+ assert.equal(compare(byId.get(4),byId.get(12)).stats.level,'close');
+ assert.deepEqual(compare(byId.get(4),byId.get(12)).stats.entries,[{value:'攻击力',level:'correct'}]);
+ assert.equal(compare(byId.get(4),byId.get(105)).stats.level,'wrong');
 });
 test('each guessed set member is marked independently without revealing missing target members',()=>{
  assert.deepEqual(compareSetMembers(['宝箱房','商店','宝箱房'],['宝箱房','天使房']),{level:'close',entries:[{value:'宝箱房',level:'correct'},{value:'商店',level:'wrong'}]});

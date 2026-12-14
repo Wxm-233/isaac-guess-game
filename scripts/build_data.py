@@ -48,6 +48,33 @@ EXTRA_CHAR_PINYIN = {
 PHRASE_PINYIN_OVERRIDES = {
     '重开': 'chong kai',
 }
+CORE6_STATS = ['攻击力', '射速', '移速', '射程', '弹速', '幸运']
+CORE4_STATS = ['攻击力', '射速', '移速', '射程']
+STAT_ORDER = [
+    '攻击力', '射速', '移速', '射程', '弹速', '幸运',
+    '心之容器', '体型', '恶魔/天使房开启率', '天使房转换率', '星象房生成率',
+]
+# Audited additions for room-chance items, body-size items, heart-container converters,
+# and active / conditional / random stat-modifying items without standard ↑/↓ EID icons.
+STAT_ADDITIONS = {
+    12: ['体型'], 71: ['体型'], 302: ['体型'], 340: ['体型'],
+    438: ['体型'], 598: ['体型'], 625: ['体型'], 688: ['体型'],
+    34: ['恶魔/天使房开启率'], 51: ['恶魔/天使房开启率'], 78: ['恶魔/天使房开启率'],
+    215: ['恶魔/天使房开启率'], 260: ['恶魔/天使房开启率'],
+    601: ['恶魔/天使房开启率', '天使房转换率'],
+    669: ['恶魔/天使房开启率', '星象房生成率'],
+    238: ['天使房转换率'], 239: ['天使房转换率'], 499: ['天使房转换率'], 584: ['天使房转换率'],
+    158: ['星象房生成率'], 194: ['星象房生成率'],
+    81: ['心之容器'], 133: ['心之容器'], 230: ['心之容器'], 296: ['心之容器'],
+    487: ['心之容器'], 501: ['心之容器'], 549: ['心之容器'], 642: ['心之容器'], 676: ['心之容器'],
+    130: ['移速'], 181: ['移速'], 155: ['攻击力'], 186: ['射速'], 233: ['射程'],
+    436: ['射速'], 493: ['攻击力'], 497: ['移速', '射速', '攻击力'],
+    594: ['移速'], 597: ['射速'], 705: ['移速'],
+    240: CORE6_STATS + ['心之容器'],
+    304: CORE4_STATS, 406: CORE4_STATS, 644: CORE4_STATS,
+    477: CORE6_STATS, 481: CORE6_STATS, 664: CORE6_STATS + ['心之容器'],
+    671: CORE6_STATS, 686: CORE6_STATS,
+}
 CHARACTERS = {
     'Isaac': ('isaac', '以撒'), 'Magdalene': ('magdalene', '抹大拉'),
     'Cain': ('cain', '该隐'), 'Judas': ('judas', '犹大'), '???': ('blue_baby', '???'),
@@ -82,7 +109,7 @@ def names():
     text = (RAW / 'names_zh.lua').read_text(encoding='utf-8')
     return {int(i):(zh,en.strip()) for i,zh,en in re.findall(r'\[C_ID \.\. (\d+)\] = "([^"]*)",\s*--([^\n]*)',text)}
 
-def descriptions():
+def raw_descriptions():
     result = {}
     sections = [
         ('descriptions_base_zh.lua', 'EID.descriptions[languageCode].collectibles={'),
@@ -96,13 +123,38 @@ def descriptions():
         entries = re.findall(r'\{\s*"(\d+)",\s*"[^"\n]*",\s*"((?:\\.|[^"\\])*)"\s*\}',text)
         if not entries: raise ValueError(f'No collectible descriptions found in {filename}')
         for i,desc in entries:
-            desc = re.sub(r'\{\{Quality([0-4])\}\}', r'品质\1', desc)
-            clean = re.sub(r'\{\{.*?\}\}', '', desc).replace('#','；').replace('\\"','"')
-            clean = re.sub(r'[ \t]{2,}', ' ', clean)
-            clean = re.sub(r'\s*；\s*', '；', clean)
-            clean = re.sub(r'；{2,}', '；', clean).strip(' ；')
-            result[int(i)] = clean
+            result[int(i)] = desc
     return result
+
+def clean_description(desc):
+    desc = re.sub(r'\{\{Quality([0-4])\}\}', r'品质\1', desc)
+    clean = re.sub(r'\{\{.*?\}\}', '', desc).replace('#','；').replace('\\"','"')
+    clean = re.sub(r'[ \t]{2,}', ' ', clean)
+    clean = re.sub(r'\s*；\s*', '；', clean)
+    return re.sub(r'；{2,}', '；', clean).strip(' ；')
+
+def extract_stats(item_id, raw_desc, xml_elem):
+    found = set(STAT_ADDITIONS.get(item_id, []))
+    if int(xml_elem.get('maxhearts', '0')) != 0:
+        found.add('心之容器')
+    for clause in raw_desc.split('#'):
+        if '↑' not in clause and '↓' not in clause:
+            continue
+        if '{{Damage}}' in clause and not re.search(r'炸弹|跟班|蜘蛛|苍蝇|受到.*伤害', clause):
+            found.add('攻击力')
+        if '{{Tears}}' in clause:
+            found.add('射速')
+        if '{{Speed}}' in clause:
+            found.add('移速')
+        if '{{Range}}' in clause:
+            found.add('射程')
+        if '{{Shotspeed}}' in clause:
+            found.add('弹速')
+        if '{{Luck}}' in clause:
+            found.add('幸运')
+        if '心之容器' in clause and not re.search(r'无不满的心之容器|空心之容器能|花费心之容器', clause):
+            found.add('心之容器')
+    return [stat for stat in STAT_ORDER if stat in found]
 
 def _is_cjk(ch):
     return '\u4e00' <= ch <= '\u9fff'
@@ -181,7 +233,8 @@ def phrase_to_pinyin(text, char_map):
     return ' '.join(tokens)
 
 def build():
-    ns, ds = names(), descriptions()
+    ns, raw_ds = names(), raw_descriptions()
+    ds = {i: clean_description(d) for i, d in raw_ds.items()}
     pinyin_file = ROOT / 'data/pinyin.json'
     pinyin_raw = json.loads(pinyin_file.read_text(encoding='utf-8')) if pinyin_file.exists() else {}
     char_counts = {}
@@ -233,6 +286,7 @@ def build():
             'id':i,'name':zh,'english':en,'aliases':aliases,'quality':int(m['quality']),
             'type':e.tag,'pools':sorted(pools.get(i,[])),
             'tags':sorted({TAGS[t] for t in m.get('tags','').split() if t in TAGS}),
+            'stats':extract_stats(i, raw_ds.get(i,''), e),
             'charge':charge,'unlock':unlock_info(int(e.get('achievement','0')), achievements),
             'image':image,'description':ds.get(i,''),
             'pinyin':item_pinyin,'initials':item_initials,

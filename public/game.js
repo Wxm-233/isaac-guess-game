@@ -46,6 +46,7 @@ export function compare(guess, target) {
     type: guess.type === target.type ? 'correct' : guess.type !== 'active' && target.type !== 'active' ? 'close' : 'wrong',
     pools: compareSetMembers(guess.pools, target.pools),
     tags: compareSetMembers(guess.tags, target.tags),
+    stats: compareSetMembers(guess.stats || [], target.stats || []),
     charge: compareCharge(guess.charge, target.charge),
     unlock: compareUnlock(guess.unlock, target.unlock),
   };

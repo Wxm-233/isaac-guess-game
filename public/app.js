@@ -200,7 +200,7 @@ function render() {
     .map((id, index) => {
       const item = byId.get(id);
       const f = compare(item, target);
-      return `<tr class="${index === state.guesses.length - 1 ? 'latest ' : ''}${f.correct ? 'win' : ''}"><td><div class="item-identity">${image(item)}<div><strong>${escape(item.name)}</strong><small class="${f.adjacent ? 'adjacent' : ''}">${f.correct ? '✓ 猜中' : f.adjacent ? 'ID 相邻 · 仅差 1' : `#${index + 1}`}</small></div></div></td>${feedbackCell(`${item.quality} 级`, f.quality, '品质')}${feedbackCell(TYPE_LABELS[item.type], f.type, '类型')}${feedbackSet(f.pools, '道具池', '无常规池')}${feedbackSet(f.tags, '标签', '无标签')}${feedbackCell(chargeLabel(item.charge), f.charge, '充能')}${feedbackCell(unlockLabel(item.unlock), f.unlock, '解锁方式')}</tr>`;
+      return `<tr class="${index === state.guesses.length - 1 ? 'latest ' : ''}${f.correct ? 'win' : ''}"><td><div class="item-identity">${image(item)}<div><strong>${escape(item.name)}</strong><small class="${f.adjacent ? 'adjacent' : ''}">${f.correct ? '✓ 猜中' : f.adjacent ? 'ID 相邻 · 仅差 1' : `#${index + 1}`}</small></div></div></td>${feedbackCell(`${item.quality} 级`, f.quality, '品质')}${feedbackCell(TYPE_LABELS[item.type], f.type, '类型')}${feedbackSet(f.pools, '道具池', '无常规池')}${feedbackSet(f.tags, '标签', '无标签')}${feedbackSet(f.stats, '改变属性', '无')}${feedbackCell(chargeLabel(item.charge), f.charge, '充能')}${feedbackCell(unlockLabel(item.unlock), f.unlock, '解锁方式')}</tr>`;
     })
     .join('');
 
@@ -221,6 +221,7 @@ function renderResult(item, status) {
   section.className = `result${status === 'lost' ? ' lost' : ''}`;
   const poolsText = item.pools.length ? item.pools.join(' / ') : '无常规池';
   const tagsText = item.tags.length ? item.tags.join(' / ') : '无标签';
+  const statsText = item.stats?.length ? item.stats.join(' / ') : '无属性改变';
   section.innerHTML = `
     <div class="result-top">
       <div class="result-icon">${image(item)}</div>
@@ -235,6 +236,7 @@ function renderResult(item, status) {
       <span>${TYPE_LABELS[item.type]}</span>
       <span>${escape(poolsText)}</span>
       <span>${escape(tagsText)}</span>
+      <span>${escape(statsText)}</span>
       <span>${escape(chargeLabel(item.charge))}</span>
       <span>${escape(unlockLabel(item.unlock))}</span>
     </div>
@@ -253,7 +255,7 @@ async function share() {
   const text = `撒一把 ${roundStatus(state) === 'won' ? state.guesses.length : 'X'}/${MAX_GUESSES}\n${state.guesses
     .map((id) => {
       const f = compare(byId.get(id), target);
-      return [f.quality.level, f.type, f.pools.level, f.tags.level, f.charge.level, f.unlock]
+      return [f.quality.level, f.type, f.pools.level, f.tags.level, f.stats.level, f.charge.level, f.unlock]
         .map((x) => square[x])
         .join('');
     })
@@ -297,6 +299,7 @@ $('#rules-button').onclick = () =>
       <div class="rule-row"><strong>品质</strong><span>相同为绿，差 1 为黄；↑↓ 指向目标。</span></div>
       <div class="rule-row"><strong>类型</strong><span>主动、被动、跟班；跟班与被动互为黄色。</span></div>
       <div class="rule-row"><strong>池与标签</strong><span>逐项标 ✓ / ×；全中且目标另有他项时标「+ 还有其他」。普通模式池。</span></div>
+      <div class="rule-row"><strong>改变属性</strong><span>含主动、条件与随机改变；逐项标 ✓ / ×。</span></div>
       <div class="rule-row"><strong>充能</strong><span>同机制比较：格数差 1 或计时差 ≤1 秒为黄，特殊机制只比类别。</span></div>
       <div class="rule-row"><strong>解锁</strong><span>无需解锁、表/里角色、其他条件；同角色表里不同为黄。</span></div>
       <div class="rule-row"><strong>ID 彩蛋</strong><span>与答案 ID 相差 1 时触发提示。</span></div>
