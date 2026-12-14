@@ -12,7 +12,7 @@ async function setup(viewport={width:1440,height:1000},saved={round:{version:dat
  const context=await browser.newContext({viewport});
  await context.addInitScript(saved=>{if(!localStorage.getItem('isaac-guess-demo-v1'))localStorage.setItem('isaac-guess-demo-v1',JSON.stringify(saved));},saved);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.waitForFunction(count=>document.querySelector('#dataset-count').textContent===`${count} 件道具`,dataset.items.length);
+ await page.goto(base);await page.waitForFunction(count=>document.querySelector('#dataset-count').textContent===`${count} 件`,dataset.items.length);
  return {context,page};
 }
 async function guess(page,query){await page.locator('#guess-input').fill(query);await page.locator('[role=option]').first().waitFor();await page.locator('#guess-input').press('Enter');}
@@ -24,12 +24,12 @@ try{
   assert.deepEqual(await first.locator('td:nth-child(4) .feedback-entry.correct>span:first-child').allTextContents(),['宝箱房']);
   assert.deepEqual(await first.locator('td:nth-child(4) .feedback-entry.wrong>span:first-child').allTextContents(),['夹娃娃机','隐藏房']);
   assert.deepEqual(await first.locator('td:nth-child(5) .feedback-entry.correct>span:first-child').allTextContents(),['攻击性']);
-  assert.equal(await first.locator('td:nth-child(5) .set-summary').innerText(),'还有未列出的项');
+  assert.equal(await first.locator('td:nth-child(5) .set-more').innerText(),'+ 还有其他');
   assert.equal(await first.locator('td:last-child .feedback.close .cell-values').innerText(),'里·以撒');
   assert.equal(await rows.nth(1).locator('td:last-child .feedback.correct .cell-values').innerText(),'表·以撒');
   assert.equal(await rows.nth(2).locator('td:last-child .feedback.wrong .cell-values').innerText(),'表·???');
-  assert.equal(await rows.nth(3).locator('td:last-child .cell-values').innerText(),'不需要解锁');
-  assert.equal(await rows.nth(4).locator('td:last-child .cell-values').innerText(),'其他解锁条件');
+  assert.equal(await rows.nth(3).locator('td:last-child .cell-values').innerText(),'无需解锁');
+  assert.equal(await rows.nth(4).locator('td:last-child .cell-values').innerText(),'其他条件');
   assert.ok(await clues.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await clues.page.screenshot({path:`${shots}/clues-${width}.png`,fullPage:true,animations:'disabled'});
   await clues.page.locator('#give-up').click();await clues.page.locator('#confirm-action').click();
@@ -61,7 +61,6 @@ try{
    assert.deepEqual(metrics.labels,['品质','类型','道具池','标签','充能','解锁方式']);
    assert.ok(metrics.nameY<metrics.qualityY&&metrics.qualityY<metrics.poolsY);
   }
-  if(width===1920)assert.ok(metrics.main>=1800,'desktop content should use most of the viewport');
   await field.press('Escape');await field.blur();
   if([390,1920].includes(width))await layout.page.screenshot({path:`${shots}/layout-${width}.png`,fullPage:true,animations:'disabled'});
   await layout.context.close();

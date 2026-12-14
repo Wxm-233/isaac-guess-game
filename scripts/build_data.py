@@ -1,8 +1,15 @@
 """Build the local Repentance+ dataset from preserved game and EID snapshots."""
+from collections import Counter
 import json
 import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+try:
+    from pypinyin import Style as _PinyinStyle, lazy_pinyin as _lazy_pinyin
+except ImportError:
+    _lazy_pinyin = None
+    _PinyinStyle = None
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / 'data/raw'
@@ -10,7 +17,37 @@ VERSION = 'repentance-plus-1.9.7.17-demo-2'
 GAME_VERSION = '忏悔+ 1.9.7.17'
 POOLS = {'treasure':'宝箱房','shop':'商店','boss':'头目房','devil':'恶魔房','angel':'天使房','secret':'隐藏房','library':'图书馆','shellGame':'贝壳游戏','goldenChest':'金箱子','redChest':'红箱子','beggar':'乞丐','demonBeggar':'恶魔乞丐','curse':'诅咒房','keyMaster':'钥匙大师','batteryBum':'电池乞丐','momsChest':'妈妈的箱子','craneGame':'夹娃娃机','ultraSecret':'究极隐藏房','bombBum':'炸弹乞丐','planetarium':'星象房','oldChest':'旧箱子','babyShop':'宝宝商店','woodenChest':'木箱子','rottenBeggar':'腐烂乞丐'}
 TAGS = {'guppy':'嗝屁猫','book':'书本','mom':'妈妈','mushroom':'蘑菇','syringe':'针筒','fly':'苍蝇','baby':'宝宝','angel':'天使','devil':'恶魔','bob':'鲍勃','spider':'蜘蛛','poop':'便便','food':'食物','tech':'科技','battery':'电池','dead':'死亡','stars':'星星','quest':'任务', 'offensive':'攻击性'}
-ALIASES = {int(i): aliases for i, aliases in json.loads((ROOT/'data/aliases.json').read_text()).items()}
+ALIASES = {int(i): aliases for i, aliases in json.loads((ROOT/'data/aliases.json').read_text(encoding='utf-8')).items()}
+SYLLABLES = set(
+    'a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu '
+    'ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo '
+    'da dai dan dang dao de dei den deng di dia dian diao die ding diu dong dou du duan dui dun duo '
+    'e ei en eng er fa fan fang fei fen feng fo fou fu '
+    'ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo '
+    'ha hai han hang hao he hei hen heng hong hou hu hua huai huan huang hui hun huo '
+    'ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun '
+    'ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo '
+    'la lai lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lue lun luo lv lve lü lüe '
+    'ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu '
+    'na nai nan nang nao ne nei nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nue nun nuo nv nve nü nüe '
+    'o ou pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu '
+    'qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun '
+    'ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo '
+    'sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo si song sou su suan sui sun suo '
+    'ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan tui tun tuo '
+    'wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun '
+    'ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun '
+    'za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo zi zong zou zu zuan zui zun zuo'
+    .split()
+)
+EXTRA_CHAR_PINYIN = {
+    '于':'yu', '价':'jia', '半':'ban', '尿':'niao', '岩':'yan', '序':'xu',
+    '开':'kai', '打':'da', '敌':'di', '棘':'ji', '炭':'tan', '皇':'huang',
+    '第':'di', '翅':'chi', '膀':'bang', '荆':'jing', '部':'bu', '降':'jiang',
+}
+PHRASE_PINYIN_OVERRIDES = {
+    '重开': 'chong kai',
+}
 CHARACTERS = {
     'Isaac': ('isaac', '以撒'), 'Magdalene': ('magdalene', '抹大拉'),
     'Cain': ('cain', '该隐'), 'Judas': ('judas', '犹大'), '???': ('blue_baby', '???'),
@@ -42,7 +79,7 @@ def unlock_info(achievement, achievements):
             'tainted': tainted, 'achievement': achievement}
 
 def names():
-    text = (RAW / 'names_zh.lua').read_text()
+    text = (RAW / 'names_zh.lua').read_text(encoding='utf-8')
     return {int(i):(zh,en.strip()) for i,zh,en in re.findall(r'\[C_ID \.\. (\d+)\] = "([^"]*)",\s*--([^\n]*)',text)}
 
 def descriptions():
@@ -53,7 +90,7 @@ def descriptions():
         ('descriptions_repplus_zh.lua', 'local collectibles = {'),
     ]
     for filename, marker in sections:
-        text = (RAW / filename).read_text()
+        text = (RAW / filename).read_text(encoding='utf-8')
         # Collectibles are the first section. Other sections also use numeric IDs.
         text = text.split(marker,1)[1].split('\n}',1)[0]
         entries = re.findall(r'\{\s*"(\d+)",\s*"[^"\n]*",\s*"((?:\\.|[^"\\])*)"\s*\}',text)
@@ -61,16 +98,111 @@ def descriptions():
         for i,desc in entries:
             desc = re.sub(r'\{\{Quality([0-4])\}\}', r'品质\1', desc)
             clean = re.sub(r'\{\{.*?\}\}', '', desc).replace('#','；').replace('\\"','"')
-            result[int(i)] = clean.strip()
+            clean = re.sub(r'[ \t]{2,}', ' ', clean)
+            clean = re.sub(r'\s*；\s*', '；', clean)
+            clean = re.sub(r'；{2,}', '；', clean).strip(' ；')
+            result[int(i)] = clean
     return result
+
+def _is_cjk(ch):
+    return '\u4e00' <= ch <= '\u9fff'
+
+def segment_pinyin(name, pinyin, initials):
+    """Align a contiguous pinyin string back to per-character syllables."""
+    if not pinyin or not initials or len(name) != len(initials):
+        return None
+    n = len(name)
+    res = []
+    def dfs(ni, pi):
+        if ni == n:
+            return pi == len(pinyin)
+        ch, init = name[ni], initials[ni]
+        if not _is_cjk(ch):
+            if pi < len(pinyin) and pinyin[pi] == ch:
+                res.append(ch)
+                if dfs(ni + 1, pi + 1):
+                    return True
+                res.pop()
+            return False
+        for end in range(min(len(pinyin), pi + 6), pi, -1):
+            sub = pinyin[pi:end]
+            if sub[0].lower() == init.lower() and sub.lower() in SYLLABLES:
+                res.append(sub.lower())
+                if dfs(ni + 1, end):
+                    return True
+                res.pop()
+        return False
+    return res if dfs(0, 0) else None
+
+def tokens_from_chars(chars_and_syllables):
+    tokens = []
+    buf = ''
+    for ch, sy in chars_and_syllables:
+        if _is_cjk(ch):
+            if buf:
+                tokens.append(buf)
+                buf = ''
+            tokens.append(sy.lower())
+        elif ch.isalnum():
+            buf += ch.lower()
+        else:
+            if buf:
+                tokens.append(buf)
+                buf = ''
+    if buf:
+        tokens.append(buf)
+    return tokens
+
+def phrase_to_pinyin(text, char_map):
+    if text in PHRASE_PINYIN_OVERRIDES:
+        return PHRASE_PINYIN_OVERRIDES[text]
+    if not any(_is_cjk(ch) for ch in text):
+        return ''
+    tokens = []
+    buf = ''
+    for ch in text:
+        if _is_cjk(ch):
+            if buf:
+                tokens.append(buf)
+                buf = ''
+            sy = char_map.get(ch)
+            if not sy and _lazy_pinyin:
+                sy = _lazy_pinyin(ch, style=_PinyinStyle.NORMAL)[0]
+            if sy:
+                tokens.append(sy.lower())
+        elif ch.isalnum():
+            buf += ch.lower()
+        else:
+            if buf:
+                tokens.append(buf)
+                buf = ''
+    if buf:
+        tokens.append(buf)
+    return ' '.join(tokens)
 
 def build():
     ns, ds = names(), descriptions()
-    pinyin_file=ROOT/'data/pinyin.json'
-    pinyin=json.loads(pinyin_file.read_text()) if pinyin_file.exists() else {}
+    pinyin_file = ROOT / 'data/pinyin.json'
+    pinyin_raw = json.loads(pinyin_file.read_text(encoding='utf-8')) if pinyin_file.exists() else {}
+    char_counts = {}
+    segmented = {}
+    for sid, entry in pinyin_raw.items():
+        i = int(sid)
+        if i not in ns:
+            continue
+        zh = ns[i][0]
+        seg = segment_pinyin(zh, entry.get('pinyin', ''), entry.get('initials', ''))
+        if seg:
+            segmented[i] = seg
+            for ch, sy in zip(zh, seg):
+                if _is_cjk(ch):
+                    char_counts.setdefault(ch, Counter())[sy] += 1
+    char_map = {ch: cnt.most_common(1)[0][0] for ch, cnt in char_counts.items()}
+    char_map.update(EXTRA_CHAR_PINYIN)
+
     meta = {int(e.attrib['id']):e.attrib for e in ET.parse(RAW/'items_metadata.xml').getroot() if e.tag=='item'}
-    community = {x['game_id']:x for x in json.loads((RAW/'community_items.json').read_text())}
-    achievements = {x['id']:x for x in json.loads((RAW/'achievements.json').read_text())['achievements']}
+    community = {x['game_id']:x for x in json.loads((RAW/'community_items.json').read_text(encoding='utf-8'))}
+    achievements = {x['id']:x for x in json.loads((RAW/'achievements.json').read_text(encoding='utf-8'))['achievements']}
     pools = {}
     for pool in ET.parse(RAW/'itempools.xml').getroot():
         name = pool.get('Name')
@@ -88,18 +220,33 @@ def build():
             kind=e.get('chargetype','normal'); value=int(e.get('maxcharges','0'))
             charge={'kind':kind,'value':value}
         image = c.get('local_image','').replace('/images/items/','/assets/items/')
-        items.append({'id':i,'name':zh,'english':en,'aliases':ALIASES.get(i,[]),'quality':int(m['quality']),
+        aliases = ALIASES.get(i, [])
+        raw_py = pinyin_raw.get(str(i), {})
+        if i in segmented:
+            toks = tokens_from_chars(zip(zh, segmented[i]))
+            item_pinyin = ' '.join(toks) if toks else raw_py.get('pinyin', '')
+        else:
+            item_pinyin = raw_py.get('pinyin', '')
+        item_initials = raw_py.get('initials', '')
+        alias_pinyin = [py for a in aliases if (py := phrase_to_pinyin(a, char_map))]
+        entry = {
+            'id':i,'name':zh,'english':en,'aliases':aliases,'quality':int(m['quality']),
             'type':e.tag,'pools':sorted(pools.get(i,[])),
             'tags':sorted({TAGS[t] for t in m.get('tags','').split() if t in TAGS}),
             'charge':charge,'unlock':unlock_info(int(e.get('achievement','0')), achievements),
-            'image':image,'description':ds.get(i,''),**pinyin.get(str(i),{})})
+            'image':image,'description':ds.get(i,''),
+            'pinyin':item_pinyin,'initials':item_initials,
+        }
+        if alias_pinyin:
+            entry['aliasPinyin'] = alias_pinyin
+        items.append(entry)
     assert len(items)==717, len(items)
     assert all(x['name'] and 0<=x['quality']<=4 for x in items)
     missing=[x['id'] for x in items if not x['image'] or not (ROOT/'public'/x['image'].lstrip('/')).exists()]
     if missing: raise ValueError(f'Missing icons: {missing}')
     output={'version':VERSION,'gameVersion':GAME_VERSION,'items':items}
     (ROOT/'public/data').mkdir(exist_ok=True)
-    (ROOT/'public/data/items.json').write_text(json.dumps(output,ensure_ascii=False,separators=(',',':'))+'\n')
-    print(f'Built {len(items)} items, {sum(bool(x["description"]) for x in items)} Chinese descriptions.')
+    (ROOT/'public/data/items.json').write_text(json.dumps(output,ensure_ascii=False,separators=(',',':'))+'\n', encoding='utf-8')
+    print(f'Built {len(items)} items, {sum(bool(x["description"]) for x in items)} Chinese descriptions, {sum(bool(x.get("aliasPinyin")) for x in items)} items with alias pinyin.')
 
 if __name__=='__main__': build()

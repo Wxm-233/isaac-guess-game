@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { compare,compareSet,compareSetMembers,compareUnlock,unlockLabel,compareCharge,chargeLabel,searchItems,submitGuess,roundStatus,restoreRound } from '../public/game.js';
+import { compare,compareSet,compareSetMembers,compareUnlock,unlockLabel,compareCharge,chargeLabel,searchItems,matchedAlias,submitGuess,roundStatus,restoreRound } from '../public/game.js';
 
 const data=JSON.parse(readFileSync(new URL('../public/data/items.json',import.meta.url)));
 const items=data.items, byId=new Map(items.map(x=>[x.id,x]));
@@ -100,13 +100,22 @@ test('charges distinguish missing, zero, timed, normal and special',()=>{
  assert.equal(compareCharge(null,null).level,'correct');
  assert.equal(compareCharge(null,{kind:'normal',value:0}).level,'wrong');
  assert.deepEqual(compareCharge({kind:'normal',value:4},{kind:'normal',value:6}),{level:'wrong',direction:'↑'});
+ assert.deepEqual(compareCharge({kind:'timed',value:90},{kind:'timed',value:120}),{level:'close',direction:'↑'});
+ assert.deepEqual(compareCharge({kind:'timed',value:90},{kind:'timed',value:180}),{level:'wrong',direction:'↑'});
  assert.deepEqual(compareCharge({kind:'normal',value:4},{kind:'timed',value:4}),{level:'wrong',direction:''});
  assert.deepEqual(compareCharge({kind:'special',value:64},{kind:'special',value:6}),{level:'correct',direction:''});
 });
-test('Chinese, aliases, English, pinyin, initials, full-width input and IDs find the intended item',()=>{
- for(const [q,id] of [['狗头',4],['妈刀',114],['D6',105],['硫磺火',118],['liuhuanghuo',118],['lhh',118],['brimstone',118],['１０５',105],['c105',105],['20/20',245],['科技2',152]]){
+test('Chinese, aliases, English, pinyin, initials, mid-word pinyin, alias pinyin, full-width input and IDs find the intended item',()=>{
+ for(const [q,id] of [['狗头',4],['goutou',4],['gt',4],['妈刀',114],['madao',114],['chongkai',636],['rjian',636],['shengyi',313],['yandi',562],['D6',105],['硫磺火',118],['liuhuanghuo',118],['lhh',118],['brimstone',118],['１０５',105],['c105',105],['20/20',245],['科技2',152],['keji2',152],['kj2',152]]){
   assert.equal(searchItems(items,q)[0]?.id,id,q);
  }
+ assert.ok(searchItems(items,'baobao').some(x=>x.id===113),'baobao should find 恶魔宝宝');
+ assert.ok(searchItems(items,'mogu').some(x=>x.id===12),'mogu should find 魔法蘑菇');
+ assert.ok(searchItems(items,'yangcong').some(x=>x.id===1),'yangcong should find 悲伤洋葱');
+ assert.ok(!searchItems(items,'an').some(x=>x.id===3),'an should not match inside wanshao');
+ assert.equal(matchedAlias(byId.get(4),'goutou'),'狗头');
+ assert.equal(matchedAlias(byId.get(114),'md'),'妈刀');
+ assert.equal(matchedAlias(byId.get(118),'硫磺火'),'');
  assert.equal(searchItems(items,'',[]).length,0);
  assert.ok(!searchItems(items,'D6',[105]).some(x=>x.id===105));
  assert.equal(searchItems(items,'不存在的道具abc').length,0);

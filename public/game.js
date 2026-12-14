@@ -1,6 +1,6 @@
 export const MAX_GUESSES = 8;
 export const TYPE_LABELS = { active: '主动', passive: '被动', familiar: '跟班' };
-export const normalize = (s) => String(s).normalize('NFKC').toLowerCase().replace(/[\s'’!！?？·._/()（）-]/g, '');
+export const normalize = (s) => String(s).normalize('NFKC').toLowerCase().replace(/[\s'’!！?？·._/()（）:：,，、""“”—–-]/g, '');
 
 export function compareSet(guess, target) {
   const a = new Set(guess), b = new Set(target);
@@ -21,13 +21,13 @@ export function compareUnlock(guess, target) {
 }
 
 export function unlockLabel(unlock) {
-  if (unlock.kind === 'none') return '不需要解锁';
-  if (unlock.kind === 'other') return '其他解锁条件';
+  if (unlock.kind === 'none') return '无需解锁';
+  if (unlock.kind === 'other') return '其他条件';
   return `${unlock.tainted?'里':'表'}·${unlock.name}`;
 }
 
-export function compareNumber(guess, target) {
-  return { level: guess === target ? 'correct' : Math.abs(guess-target) === 1 ? 'close' : 'wrong', direction: guess === target ? '' : target > guess ? '↑' : '↓' };
+export function compareNumber(guess, target, tolerance = 1) {
+  return { level: guess === target ? 'correct' : Math.abs(guess-target) <= tolerance ? 'close' : 'wrong', direction: guess === target ? '' : target > guess ? '↑' : '↓' };
 }
 
 export function compareCharge(a, b) {
@@ -35,7 +35,7 @@ export function compareCharge(a, b) {
   if (a.kind !== b.kind) return { level: 'wrong', direction: '' };
   // Numeric arrows make sense for room charges and timed cooldowns only.
   if (a.kind === 'special') return { level: 'correct', direction: '' };
-  return compareNumber(a.value, b.value);
+  return compareNumber(a.value, b.value, a.kind === 'timed' ? 30 : 1);
 }
 
 export function compare(guess, target) {
@@ -58,16 +58,122 @@ export function chargeLabel(charge) {
   return charge.value === 0 ? '无充能条' : `${charge.value} 格`;
 }
 
+function matchPhonetic(phrase, q) {
+  if (!phrase) return null;
+  const syllables = phrase.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!syllables.length) return null;
+  const full = syllables.join('');
+  const initials = syllables.map(s => s[0]).join('');
+  if (full === q || initials === q) return { start: 0, exact: true };
+
+  // Match query against consecutive syllables starting at any syllable boundary.
+  function matchFrom(start) {
+    const memo = new Set();
+    let bestFull = false;
+    function dfs(idx, pos) {
+      if (pos === q.length) {
+        if (idx === syllables.length) bestFull = true;
+        return true;
+      }
+      if (idx >= syllables.length) return false;
+      const key = idx * 128 + pos;
+      if (memo.has(key)) return false;
+      const s = syllables[idx];
+      const rem = q.slice(pos);
+      let ok = false;
+      if (q.startsWith(s, pos) && dfs(idx + 1, pos + s.length)) ok = true;
+      if (!bestFull && s.length > 1 && /^[a-z]/.test(s) && q[pos] === s[0] && dfs(idx + 1, pos + 1)) ok = true;
+      if (!ok && s.startsWith(rem)) ok = true;
+      if (!ok) memo.add(key);
+      return ok;
+    }
+    return dfs(start, 0) ? { start, exact: bestFull } : null;
+  }
+
+  for (let start = 0; start < syllables.length; start++) {
+    const hit = matchFrom(start);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function scorePhonetic(phrase, q, isAlias) {
+  const hit = matchPhonetic(phrase, q);
+  if (!hit) return null;
+  // Rank: start-exact (2) < start-prefix (4) < mid-exact (5) < mid-prefix (6)
+  const tier = hit.start === 0 ? (hit.exact ? 2 : 4) : (hit.exact ? 5 : 6);
+  return { tier, pos: hit.start, penalty: isAlias ? 1 : 0 };
+}
+
+export function matchedAlias(item, query) {
+  const q = normalize(query);
+  if (!q || !item.aliases?.length) return '';
+  const primary = [item.name, item.english, String(item.id), `c${item.id}`].map(normalize);
+  const primaryDirect = primary.includes(q) ? 0 : primary.some(n => n.startsWith(q)) ? 1 : primary.some(n => n.includes(q)) ? 3 : Infinity;
+  const primaryPy = scorePhonetic(item.pinyin, q, false)?.tier ?? Infinity;
+  const primaryBest = Math.min(primaryDirect, primaryPy);
+  let bestAlias = '', bestTier = primaryBest;
+  let pyIdx = 0;
+  for (const alias of item.aliases) {
+    const norm = normalize(alias);
+    let tier = norm === q ? 0 : norm.startsWith(q) ? 1 : norm.includes(q) ? 3 : Infinity;
+    if (/[\u4e00-\u9fff]/.test(alias) && item.aliasPinyin?.[pyIdx] !== undefined) {
+      const pyTier = scorePhonetic(item.aliasPinyin[pyIdx++], q, true)?.tier ?? Infinity;
+      tier = Math.min(tier, pyTier);
+    }
+    if (tier < bestTier || (tier === bestTier && tier < Infinity && !bestAlias && primaryDirect === Infinity && primaryPy > 2)) {
+      bestTier = tier;
+      bestAlias = alias;
+    }
+  }
+  return bestAlias;
+}
+
 export function searchItems(items, query, guessed = []) {
   const q = normalize(query);
   if (!q) return [];
   const excluded = new Set(guessed);
   return items.filter(x => !excluded.has(x.id)).map(item => {
-    const names = [item.name, item.english, ...(item.aliases || []), String(item.id), `c${item.id}`].map(normalize);
-    const phonetics = [item.pinyin || '', item.initials || ''].map(normalize);
-    const score = names.includes(q) ? 0 : names.some(n=>n.startsWith(q)) ? 1 : names.some(n=>n.includes(q)) ? 2 : phonetics.some(n=>n && n.startsWith(q)) ? 3 : Infinity;
-    return { item, score };
-  }).filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score || a.item.id-b.item.id).slice(0,12).map(x=>x.item);
+    const primary = [item.name, item.english, String(item.id), `c${item.id}`].map(normalize);
+    const aliases = (item.aliases || []).map(normalize);
+    const allNames = [...primary, ...aliases];
+
+    let best = null;
+    const consider = (tier, pos = 0, penalty = 0) => {
+      if (!best || tier < best.tier || (tier === best.tier && (pos < best.pos || (pos === best.pos && penalty < best.penalty)))) {
+        best = { tier, pos, penalty };
+      }
+    };
+
+    if (allNames.includes(q)) consider(0, 0, primary.includes(q) ? 0 : 1);
+    else if (allNames.some(n => n.startsWith(q))) consider(1, 0, primary.some(n => n.startsWith(q)) ? 0 : 1);
+    else {
+      for (let i = 0; i < allNames.length; i++) {
+        const idx = allNames[i].indexOf(q);
+        if (idx >= 0) consider(3, idx, i < primary.length ? 0 : 1);
+      }
+    }
+
+    const namePy = scorePhonetic(item.pinyin, q, false);
+    if (namePy) consider(namePy.tier, namePy.pos, namePy.penalty);
+    if (item.initials) {
+      const init = normalize(item.initials);
+      if (init === q) consider(2, 0, 0);
+      else if (init.startsWith(q)) consider(4, 0, 0);
+      else {
+        const idx = init.indexOf(q);
+        if (idx >= 0) consider(6, idx, 0);
+      }
+    }
+    for (const apy of item.aliasPinyin || []) {
+      const aHit = scorePhonetic(apy, q, true);
+      if (aHit) consider(aHit.tier, aHit.pos, aHit.penalty);
+    }
+
+    return best ? { item, ...best } : null;
+  }).filter(Boolean).sort((a, b) =>
+    a.tier - b.tier || a.pos - b.pos || a.penalty - b.penalty || a.item.name.length - b.item.name.length || a.item.id - b.item.id
+  ).slice(0, 20).map(x => x.item);
 }
 
 export function roundStatus(state) {
